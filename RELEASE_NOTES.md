@@ -1,3 +1,35 @@
+# Notes de version - MG Tools v0.1.4
+
+## 🚀 Nouveautés
+
+### 🔒 Sécurité & Chiffrement
+- **Gestionnaire SSH Sécurisé** :
+  - Migration automatique des profils SSH vers le stockage sécurisé du système (SafeStorage).
+  - Vos mots de passe et clés privées sont désormais chiffrés et protégés par le trousseau système.
+- **Exportation de Configuration** :
+  - **Mode Portable (⚠️)** : Export en clair pour transférer votre configuration vers un autre PC.
+  - **Mode Sécurisé (🔒)** : Export chiffré (lié à la machine) pour une sauvegarde locale sûre.
+
+### 🖥️ Nouveaux Modules
+- **Module Synology** :
+  - Surveillance en temps réel (CPU, RAM, Réseau, Stockage).
+  - Actions rapides (Redémarrer, Éteindre).
+  - Terminal SSH intégré pour une gestion avancée.
+- **Gestionnaire SSH** :
+  - Interface dédiée pour gérer vos connexions serveurs.
+  - Terminal intégré performant.
+
+### 🎨 Interface & Expérience
+- **Notifications Modernes** : Remplacement des popups de validation intrusifs par des notifications toast élégantes (style Deluge/Prowlarr).
+- **Confirmations Unifiées** : Harmonisation visuelle de toutes les demandes de confirmation (Export, Reset, Import).
+- **Paramètres Avancés** : Nouvelle section dédiée pour la gestion des données et le débogage.
+
+## 🐛 Corrections & Optimisations
+- **Stabilité au Démarrage** : Désactivation du cache HTTP/GPU pour résoudre les erreurs "Accès refusé" lors des mises à jour ou redémarrages rapides.
+- **Migration Transparente** : Détection et conversion automatique de vos anciennes données vers le nouveau format sécurisé.
+
+---
+
 # Notes de version - MG Tools v0.1.3
 
 ## ✨ Nouveautés
