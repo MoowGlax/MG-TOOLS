@@ -48,6 +48,17 @@ Prenez le contrôle de vos téléchargements P2P.
   - Récupérez les fichiers téléchargés par Deluge directement sur votre machine locale.
 - **Accès Rapide** : Liens directs vers les interfaces Web de vos outils.
 
+### 🖥️ Administration Système (Synology & SSH)
+Gérez vos serveurs et NAS sans quitter l'application.
+- **Module Synology** :
+  - **Monitoring Temps Réel** : CPU, RAM, Réseau et Stockage.
+  - **Actions Rapides** : Redémarrage et Extinction à distance.
+  - **Terminal Intégré** : Accès SSH direct au NAS.
+- **Gestionnaire SSH** :
+  - **Profils Sécurisés** : Stockage chiffré des identifiants et clés privées.
+  - **Terminal Performant** : Basé sur xterm.js avec support copier/coller et redimensionnement.
+  - **Multi-sessions** : Gérez plusieurs connexions en onglets.
+
 ### 📺 Suivi de Séries (TMDB)
 Ne ratez plus jamais un épisode.
 - **Suivi Automatique** : Statuts "En cours", "Terminée", "Annulée" mis à jour en temps réel.
@@ -80,6 +91,8 @@ La méthode recommandée est d'utiliser l'installeur Web qui télécharge automa
 - [x] **YouTube Downloader** : Support complet MP3/MP4 et Playlists.
 - [x] **Intégration Deluge/Prowlarr** : Recherche et téléchargement local.
 - [x] **Support macOS** : Build universel et corrections d'interface (Tray).
+- [x] **Administration** : Modules Synology et SSH.
+- [x] **Sécurité** : Chiffrement des données sensibles et export sécurisé.
 - [ ] **STRM Maker** : Création facilitée de fichiers .strm.
 - [ ] **Modules externes** : Système de plugins.
 - [ ] **Dashboard Personnalisable** : Widgets et raccourcis sur l'accueil.
