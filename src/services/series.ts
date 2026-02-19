@@ -114,3 +114,11 @@ export const SeriesService = {
       localStorage.removeItem('series_has_updates');
   }
 };
+
+declare global {
+  interface Window {
+    SeriesService?: typeof SeriesService;
+  }
+}
+
+window.SeriesService = SeriesService;

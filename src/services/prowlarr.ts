@@ -248,3 +248,11 @@ export const ProwlarrService = {
     }
   }
 };
+
+declare global {
+  interface Window {
+    ProwlarrService?: typeof ProwlarrService;
+  }
+}
+
+window.ProwlarrService = ProwlarrService;

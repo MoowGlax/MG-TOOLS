@@ -71,3 +71,11 @@ export const TmdbService = {
     }
   }
 };
+
+declare global {
+  interface Window {
+    TmdbService?: typeof TmdbService;
+  }
+}
+
+window.TmdbService = TmdbService;

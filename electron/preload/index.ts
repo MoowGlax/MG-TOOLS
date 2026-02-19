@@ -93,5 +93,33 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.on('ssh:error', wrapper);
         return () => ipcRenderer.removeListener('ssh:error', wrapper);
     }
-  }
+  },
+
+  // IPTV API
+  iptv: {
+      check: (host: string, user?: string, pass?: string) => ipcRenderer.invoke('iptv:check', host, user, pass),
+      getCategories: (host: string, user: string, pass: string, type: 'vod' | 'series') => ipcRenderer.invoke('iptv:get-categories', host, user, pass, type),
+      getVodStreams: (host: string, user: string, pass: string, categoryId?: string) => ipcRenderer.invoke('iptv:get-vod-streams', host, user, pass, categoryId),
+      getSeries: (host: string, user: string, pass: string, categoryId?: string) => ipcRenderer.invoke('iptv:get-series', host, user, pass, categoryId)
+  },
+
+  // STRM API
+  strm: {
+      generate: (options: any) => ipcRenderer.invoke('strm:generate', options),
+      onProgress: (callback: (progress: any) => void) => {
+          const wrapper = (_event: any, progress: any) => callback(progress);
+          ipcRenderer.on('strm:progress', wrapper);
+          return () => ipcRenderer.removeListener('strm:progress', wrapper);
+      }
+  },
+
+  modules: {
+      listInstalled: () => ipcRenderer.invoke('modules:list'),
+      installFromManifest: (manifestUrl: string) => ipcRenderer.invoke('modules:install', manifestUrl),
+      remove: (id: string) => ipcRenderer.invoke('modules:remove', id),
+      getEntryCode: (id: string) => ipcRenderer.invoke('modules:get-entry-code', id),
+      getSettingsCode: (id: string) => ipcRenderer.invoke('modules:get-settings-code', id)
+  },
+
+  selectFolder: () => ipcRenderer.invoke('app:select-folder')
 });

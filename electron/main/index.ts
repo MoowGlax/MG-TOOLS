@@ -8,6 +8,9 @@ import { BinariesManager } from '../services/binaries';
 import { YoutubeService } from '../services/youtube';
 import { synologyService } from '../services/synology';
 import { SshService } from '../services/ssh';
+import { IptvService } from '../services/iptv';
+import { StrmService } from '../services/strm';
+import { ModulesService } from '../services/modules';
 import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
 
@@ -392,6 +395,78 @@ app.on('ready', () => {
     } catch (error: any) {
       return { ok: false, status: 500, error: error.message };
     }
+  });
+
+  // IPTV API
+  ipcMain.handle('iptv:check', async (_, host, user, pass) => {
+    return await IptvService.checkSession(host, user, pass);
+  });
+
+  ipcMain.handle('iptv:get-categories', async (_, host, user, pass, type) => {
+    return IptvService.getCategories(host, user, pass, type);
+  });
+
+  ipcMain.handle('iptv:get-vod-streams', async (_, host, user, pass, categoryId) => {
+    return IptvService.getVodStreams(host, user, pass, categoryId);
+  });
+
+  ipcMain.handle('iptv:get-series', async (_, host, user, pass, categoryId) => {
+    return IptvService.getSeries(host, user, pass, categoryId);
+  });
+
+  // STRM API
+  ipcMain.handle('strm:generate', async (event, options) => {
+    return StrmService.generate(options, (progress: any) => {
+        event.sender.send('strm:progress', progress);
+    });
+  });
+
+  ipcMain.handle('modules:list', async () => {
+    return ModulesService.listInstalled();
+  });
+
+  ipcMain.handle('modules:install', async (_event, manifestUrl: string) => {
+    try {
+      const info = await ModulesService.installFromManifest(manifestUrl);
+      return { success: true, module: info };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('modules:remove', async (_event, id: string) => {
+    const removed = await ModulesService.remove(id);
+    return { success: removed };
+  });
+  
+  ipcMain.handle('modules:get-entry-code', async (_event, id: string) => {
+    try {
+      const modulesDir = path.join(app.getPath('userData'), 'modules');
+      const entryPath = path.join(modulesDir, id, 'entry.js');
+      const code = fs.readFileSync(entryPath, 'utf-8');
+      return { success: true, code };
+    } catch (e: any) {
+      return { success: false, error: String(e?.message || e) };
+    }
+  });
+  
+  ipcMain.handle('modules:get-settings-code', async (_event, id: string) => {
+    try {
+      const modulesDir = path.join(app.getPath('userData'), 'modules');
+      const settingsPath = path.join(modulesDir, id, 'settings.js');
+      const code = fs.readFileSync(settingsPath, 'utf-8');
+      return { success: true, code };
+    } catch (e: any) {
+      return { success: false, error: String(e?.message || e) };
+    }
+  });
+
+  ipcMain.handle('app:select-folder', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+        properties: ['openDirectory']
+    });
+    if (canceled) return null;
+    return filePaths[0];
   });
 });
 

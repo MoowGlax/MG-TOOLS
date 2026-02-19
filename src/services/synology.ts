@@ -20,3 +20,11 @@ export const SynologyService = {
     }
   }
 };
+
+declare global {
+  interface Window {
+    SynologyService?: typeof SynologyService;
+  }
+}
+
+window.SynologyService = SynologyService;

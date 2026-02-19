@@ -30,3 +30,4 @@ dist-ssr
 *.ps1
 idées ajouts
 .cache/electron-builder/winCodeSign
+tools_site/*

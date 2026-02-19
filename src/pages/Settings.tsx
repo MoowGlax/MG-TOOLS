@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react';
+import * as React from 'react';
 import { useLocation } from 'react-router-dom';
-import { Save, Check, AlertCircle, Loader2, Download, Database, ChevronDown, ChevronRight, Bell, Clapperboard, MessageSquare, ExternalLink, ArrowUp, ArrowDown, Eye, EyeOff, LayoutTemplate, Server } from 'lucide-react';
-import { DelugeService } from '../services/deluge';
-import { ProwlarrService } from '../services/prowlarr';
-import { TmdbService } from '../services/tmdb';
-import { SynologyService } from '../services/synology';
+import { Save, Check, AlertCircle, Loader2, Download, Database, ChevronDown, ChevronRight, Bell, MessageSquare, ExternalLink, ArrowUp, ArrowDown, Eye, EyeOff, LayoutTemplate, Server } from 'lucide-react';
 import { NotificationsService } from '../services/notifications';
 import { toast } from 'sonner';
 
 import { confirmAction } from '../utils/confirm';
+import { useModules } from '../contexts/ModuleContext';
 
 export function Settings() {
   const location = useLocation();
@@ -20,6 +18,7 @@ export function Settings() {
     notifications: false,
     advanced: false,
     sidebar: false,
+    modules: false,
   });
 
   useEffect(() => {
@@ -39,13 +38,190 @@ export function Settings() {
       
       <div className="space-y-4">
         <SidebarSettings isOpen={openSections.sidebar} onToggle={() => toggleSection('sidebar')} />
-        <DelugeSettings isOpen={openSections.deluge} onToggle={() => toggleSection('deluge')} />
-        <ProwlarrSettings isOpen={openSections.prowlarr} onToggle={() => toggleSection('prowlarr')} />
-        <SynologySettings isOpen={openSections.synology} onToggle={() => toggleSection('synology')} />
-        <TmdbSettings isOpen={openSections.tmdb} onToggle={() => toggleSection('tmdb')} />
+        <ExternalModuleSettings isOpen={openSections.modules} onToggle={() => toggleSection('modules')} />
         <NotificationSettings isOpen={openSections.notifications} onToggle={() => toggleSection('notifications')} />
         <AdvancedSettings isOpen={openSections.advanced} onToggle={() => toggleSection('advanced')} />
+        
       </div>
+    </div>
+  );
+}
+
+function ExternalModuleSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
+  const { modules } = useModules();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [Comp, setComp] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [availableIds, setAvailableIds] = useState<string[]>([]);
+  const [configuredIds, setConfiguredIds] = useState<string[]>([]);
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancel = false;
+    const run = async () => {
+      setScanning(true);
+      const available: string[] = [];
+      const configured: string[] = [];
+      for (const m of modules) {
+        try {
+          const res = await window.electronAPI.modules.getSettingsCode(m.config.id);
+          if (res.success && res.code) {
+            available.push(m.config.id);
+            try {
+              const blobUrl = URL.createObjectURL(new Blob([res.code], { type: 'text/javascript' }));
+              const remote = await import(/* @vite-ignore */ blobUrl);
+              URL.revokeObjectURL(blobUrl);
+              const fn = (remote as any).isConfigured;
+              if (typeof fn === 'function') {
+                const ok = await Promise.resolve(fn(window.electronAPI));
+                if (ok) configured.push(m.config.id);
+              }
+            } catch {}
+          }
+        } catch {}
+      }
+      if (!cancel) {
+        setAvailableIds(available);
+        setConfiguredIds(configured);
+        setScanning(false);
+      }
+    };
+    run();
+    return () => { cancel = true; };
+  }, [isOpen, modules]);
+
+  const openFor = async (id: string) => {
+    setSelected(id);
+    setLoading(true);
+    try {
+      const res = await window.electronAPI.modules.getSettingsCode(id);
+      if (!res.success || !res.code) {
+        toast.error('Ce module ne fournit pas de paramètres');
+        setSelected(null);
+        setComp(null);
+      } else {
+        const blobUrl = URL.createObjectURL(new Blob([res.code], { type: 'text/javascript' }));
+        const remote = await import(/* @vite-ignore */ blobUrl);
+        URL.revokeObjectURL(blobUrl);
+        const factory = (remote as any).createSettings;
+        if (typeof factory !== 'function') {
+          toast.error('Paramètres invalides pour ce module');
+          setSelected(null);
+          setComp(null);
+        } else {
+          const api = { toast };
+          const C = factory(React, api);
+          setComp(() => C);
+        }
+      }
+    } catch (e: any) {
+      toast.error('Impossible de charger les paramètres');
+      setSelected(null);
+      setComp(null);
+    }
+    setLoading(false);
+  };
+  
+  if (!isOpen) {
+    return (
+      <div 
+        onClick={onToggle}
+        className="flex items-center justify-between rounded-lg border bg-card p-4 shadow-sm hover:bg-accent/50 cursor-pointer transition-colors"
+      >
+        <div className="flex items-center gap-4">
+          <div className="p-2 bg-primary/10 rounded-full">
+            <Server className="h-6 w-6 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Paramètres des modules externes</h2>
+            <p className="text-sm text-muted-foreground">Configurer uniquement les modules installés</p>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 text-muted-foreground" />
+      </div>
+    );
+  }
+  
+  return (
+    <div className="rounded-lg border bg-card shadow-sm overflow-hidden transition-all">
+      <div 
+        onClick={onToggle}
+        className="flex items-center justify-between p-4 border-b bg-muted/30 cursor-pointer hover:bg-muted/50"
+      >
+        <div className="flex items-center gap-4">
+          <div className="p-2 bg-primary/10 rounded-full">
+            <Server className="h-6 w-6 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Paramètres des modules externes</h2>
+            <p className="text-sm text-muted-foreground">Affiche uniquement les modules installés</p>
+          </div>
+        </div>
+        <ChevronDown className="h-5 w-5 text-muted-foreground" />
+      </div>
+      
+      <div className="p-6 space-y-4">
+        {modules.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Aucun module installé.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {modules
+              .filter(m => availableIds.includes(m.config.id))
+              .map(m => {
+                const ok = configuredIds.includes(m.config.id);
+                return (
+                  <div key={m.config.id} className="rounded-lg border p-4 flex items-center justify-between">
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">{m.config.name}</div>
+                      <div className="text-xs text-muted-foreground truncate">v{m.config.version}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${ok ? 'bg-green-500/10 text-green-600' : 'bg-amber-500/10 text-amber-600'}`}>
+                        {ok ? <Check className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
+                        {ok ? 'Configuré' : 'À configurer'}
+                      </div>
+                      <button
+                        onClick={() => openFor(m.config.id)}
+                        className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                        disabled={loading || scanning}
+                      >
+                        Configurer
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </div>
+      
+      {selected && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40">
+          <div className="w-full max-w-2xl rounded-xl border bg-card p-4 shadow-lg">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Paramètres du module</div>
+              <button
+                onClick={() => { setSelected(null); setComp(null); }}
+                className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+              >
+                Fermer
+              </button>
+            </div>
+            <div className="min-h-48">
+              {loading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                </div>
+              ) : Comp ? (
+                <Comp />
+              ) : (
+                <p className="text-sm text-muted-foreground">Aucun paramètre disponible pour ce module.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -208,40 +384,46 @@ function AdvancedSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () 
 }
 
 function SidebarSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
+  const { modules } = useModules();
   const [items, setItems] = useState<{id: string, label: string}[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   
   // Constante locale pour les labels
   const ALL_LABELS: Record<string, string> = {
-      'home': 'Accueil',
-      'deluge': 'Deluge',
-      'prowlarr': 'Prowlarr',
-      'series': 'Séries',
-      'synology': 'Synology',
-      'settings': 'Paramètres'
+      home: 'Accueil',
+      settings: 'Paramètres'
   };
-  const DEFAULT_ORDER = ['home', 'deluge', 'prowlarr', 'series', 'synology', 'settings'];
+  const STATIC_IDS = ['home', 'settings'] as const;
 
   useEffect(() => {
       if (isOpen) {
+          const dynamic = modules.map(m => m.config.id);
+          const dynamicLabels: Record<string, string> = {};
+          for (const m of modules) dynamicLabels[m.config.id] = m.config.name;
+          const labels = { ...ALL_LABELS, ...dynamicLabels };
+
           const stored = localStorage.getItem('sidebar_config');
           if (stored) {
               const parsed = JSON.parse(stored);
-              // Handle potential missing items if updates happen
-              const order = parsed.order || DEFAULT_ORDER;
-              // Add missing items if any
-              DEFAULT_ORDER.forEach(id => {
+              let order: string[] = parsed.order || [];
+              let newHidden: string[] = parsed.hidden || [];
+
+              const base = ['home', ...dynamic, 'settings'];
+              base.forEach(id => {
                   if (!order.includes(id)) order.push(id);
               });
-              
-              setItems(order.map((id: string) => ({ id, label: ALL_LABELS[id] || id })));
-              setHidden(parsed.hidden || []);
+              order = order.filter(id => base.includes(id));
+              newHidden = newHidden.filter(id => base.includes(id));
+
+              setItems(order.map((id: string) => ({ id, label: labels[id] || id })));
+              setHidden(newHidden);
           } else {
-              setItems(DEFAULT_ORDER.map(id => ({ id, label: ALL_LABELS[id] })));
+              const order = ['home', ...dynamic, 'settings'];
+              setItems(order.map(id => ({ id, label: labels[id] || id })));
               setHidden([]);
           }
       }
-  }, [isOpen]);
+  }, [isOpen, modules]);
 
   const save = (newItems: typeof items, newHidden: string[]) => {
       const config = {
@@ -255,13 +437,13 @@ function SidebarSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () =
   const move = (index: number, direction: -1 | 1) => {
       const newItems = [...items];
       // Skip Home (index 0 usually)
-      if (newItems[index].id === 'home') return;
+      if (STATIC_IDS.includes(newItems[index].id as any)) return;
       
       const targetIndex = index + direction;
       // Check bounds
       if (targetIndex < 0 || targetIndex >= newItems.length) return;
       // Skip swapping with Home if Home is at target
-      if (newItems[targetIndex].id === 'home') return;
+      if (STATIC_IDS.includes(newItems[targetIndex].id as any)) return;
 
       const temp = newItems[index];
       newItems[index] = newItems[targetIndex];
@@ -324,45 +506,45 @@ function SidebarSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () =
         
         <div className="p-6 space-y-4">
             <div className="grid gap-2">
-                {items.map((item, index) => (
-                    <div key={item.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg border">
-                        <span className="font-medium flex items-center gap-2">
-                            {item.label}
-                            {item.id === 'home' && <span className="text-xs bg-muted px-1.5 py-0.5 rounded text-muted-foreground">Fixe</span>}
-                        </span>
-                        
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => toggleHidden(item.id)}
-                                disabled={item.id === 'settings'}
-                                className={`p-2 rounded-md transition-colors ${
-                                    item.id === 'settings' ? 'opacity-50 cursor-not-allowed text-muted-foreground' :
-                                    hidden.includes(item.id) ? 'text-muted-foreground hover:bg-muted hover:text-foreground' : 'text-primary bg-primary/10 hover:bg-primary/20'
-                                }`}
-                                title={hidden.includes(item.id) ? "Afficher" : "Masquer"}
-                            >
-                                {hidden.includes(item.id) ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            </button>
+                {items.map((item, index) => {
+                    if (item.id === 'home' || item.id === 'settings') return null;
+                    return (
+                        <div key={item.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg border">
+                            <span className="font-medium flex items-center gap-2">
+                                {item.label}
+                            </span>
                             
-                            <div className="w-px h-4 bg-border mx-1" />
-                            
-                            <button
-                                onClick={() => move(index, -1)}
-                                disabled={index === 0 || item.id === 'home' || items[index - 1].id === 'home'}
-                                className="p-2 hover:bg-muted rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
-                            >
-                                <ArrowUp className="h-4 w-4" />
-                            </button>
-                            <button
-                                onClick={() => move(index, 1)}
-                                disabled={index === items.length - 1 || item.id === 'home'}
-                                className="p-2 hover:bg-muted rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
-                            >
-                                <ArrowDown className="h-4 w-4" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => toggleHidden(item.id)}
+                                    className={`p-2 rounded-md transition-colors ${
+                                        hidden.includes(item.id) ? 'text-muted-foreground hover:bg-muted hover:text-foreground' : 'text-primary bg-primary/10 hover:bg-primary/20'
+                                    }`}
+                                    title={hidden.includes(item.id) ? "Afficher" : "Masquer"}
+                                >
+                                    {hidden.includes(item.id) ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                                
+                                <div className="w-px h-4 bg-border mx-1" />
+                                
+                                <button
+                                    onClick={() => move(index, -1)}
+                                    disabled={index === 0}
+                                    className="p-2 hover:bg-muted rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
+                                >
+                                    <ArrowUp className="h-4 w-4" />
+                                </button>
+                                <button
+                                    onClick={() => move(index, 1)}
+                                    disabled={index === items.length - 1}
+                                    className="p-2 hover:bg-muted rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
+                                >
+                                    <ArrowDown className="h-4 w-4" />
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
             <p className="text-xs text-muted-foreground text-center">
                 La page "Accueil" reste toujours en haut. La page "Paramètres" ne peut pas être masquée.
@@ -370,669 +552,6 @@ function SidebarSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () =
         </div>
     </div>
   );
-}
-
-function DelugeSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
-  const [url, setUrl] = useState('http://localhost:8112');
-  const [password, setPassword] = useState('');
-  const [remotePath, setRemotePath] = useState('');
-  const [localPath, setLocalPath] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [message, setMessage] = useState('');
-  const [isConnected, setIsConnected] = useState(false);
-
-  useEffect(() => {
-    const load = async () => {
-      const savedUrl = await window.electronAPI.getCredentials('deluge_url');
-      const savedPass = await window.electronAPI.getCredentials('deluge_password');
-      const configured = await window.electronAPI.getCredentials('deluge_configured');
-      
-      const savedRemotePath = localStorage.getItem('deluge_remote_path');
-      const savedLocalPath = localStorage.getItem('deluge_local_path');
-
-      if (savedUrl) setUrl(savedUrl);
-      if (savedPass) setPassword(savedPass);
-      if (savedRemotePath) setRemotePath(savedRemotePath);
-      if (savedLocalPath) setLocalPath(savedLocalPath);
-      if (configured === 'true') setIsConnected(true);
-    };
-    load();
-  }, []);
-
-  const handleTestAndSave = async () => {
-    setStatus('loading');
-    setMessage('');
-    try {
-      // Nettoyage et détection intelligente de l'URL
-      let targetUrl = url.trim();
-      if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
-          targetUrl = `http://${targetUrl}`;
-      }
-      
-      let success = await DelugeService.login(targetUrl, password);
-      
-      if (!success && url.trim() === targetUrl.replace('http://', '')) {
-         const httpsUrl = `https://${url.trim()}`;
-         success = await DelugeService.login(httpsUrl, password);
-         if (success) targetUrl = httpsUrl;
-      }
-
-      if (success) {
-        setUrl(targetUrl);
-        await window.electronAPI.saveCredentials('deluge_url', targetUrl);
-        await window.electronAPI.saveCredentials('deluge_password', password);
-        await window.electronAPI.saveCredentials('deluge_configured', 'true');
-        
-        // Sauvegarde du mapping
-        if (remotePath) localStorage.setItem('deluge_remote_path', remotePath);
-        else localStorage.removeItem('deluge_remote_path');
-        
-        if (localPath) localStorage.setItem('deluge_local_path', localPath);
-        else localStorage.removeItem('deluge_local_path');
-
-        setStatus('success');
-        setMessage('Connexion réussie et configuration sauvegardée');
-        setIsConnected(true);
-      } else {
-        setStatus('error');
-        setMessage('Échec de la connexion. Vérifiez l\'URL et le mot de passe.');
-        setIsConnected(false);
-      }
-    } catch (err) {
-      setStatus('error');
-      setMessage('Erreur lors du test de connexion');
-      setIsConnected(false);
-    }
-  };
-
-  if (!isOpen) {
-    return (
-      <div 
-        onClick={onToggle}
-        className="flex items-center justify-between rounded-lg border bg-card p-4 shadow-sm hover:bg-accent/50 cursor-pointer transition-colors"
-      >
-        <div className="flex items-center gap-4">
-          <div className="p-2 bg-primary/10 rounded-full">
-            <Download className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold">Deluge</h2>
-            <p className="text-sm text-muted-foreground">Configuration de la connexion au client Deluge</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-4">
-            {isConnected ? (
-                <div className="flex items-center gap-2 text-green-500 text-sm font-medium">
-                    <Check className="h-4 w-4" /> Connecté
-                </div>
-            ) : (
-                <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                    Non connecté
-                </div>
-            )}
-            <ChevronRight className="h-5 w-5 text-muted-foreground" />
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-lg border bg-card shadow-sm overflow-hidden transition-all">
-      <div 
-        onClick={onToggle}
-        className="flex items-center justify-between p-4 border-b bg-muted/30 cursor-pointer hover:bg-muted/50"
-      >
-        <div className="flex items-center gap-4">
-          <div className="p-2 bg-primary/10 rounded-full">
-            <Download className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold">Deluge</h2>
-            <p className="text-sm text-muted-foreground">Connexion au client torrent</p>
-          </div>
-        </div>
-        <ChevronDown className="h-5 w-5 text-muted-foreground" />
-      </div>
-
-      <div className="p-6 space-y-4">
-        <div className="grid gap-2">
-          <label className="text-sm font-medium">URL de Deluge</label>
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="http://localhost:8112"
-          />
-        </div>
-        
-        <div className="grid gap-2">
-          <label className="text-sm font-medium">Mot de passe</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="Votre mot de passe Deluge"
-          />
-        </div>
-
-        <div className="pt-4 border-t">
-          <h3 className="text-sm font-semibold mb-2">Mapping des chemins (Optionnel)</h3>
-          <p className="text-xs text-muted-foreground mb-4">
-            Nécessaire pour le téléchargement direct si Deluge est sur une autre machine.
-            Mappez le dossier de téléchargement distant vers un lecteur réseau local (ex: SMB).
-          </p>
-          
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <label className="text-sm font-medium">Chemin Distant (Vu par Deluge)</label>
-              <input
-                type="text"
-                value={remotePath}
-                onChange={(e) => setRemotePath(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                placeholder="Ex: /mnt/disk3 ou /downloads"
-              />
-              <p className="text-[10px] text-muted-foreground">Le chemin absolu du fichier sur le serveur (Linux).</p>
-            </div>
-            
-            <div className="grid gap-2">
-              <label className="text-sm font-medium">Chemin Local (Accès Windows)</label>
-              <input
-                type="text"
-                value={localPath}
-                onChange={(e) => setLocalPath(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                placeholder="Ex: \\192.168.1.x\partage ou Z:\"
-              />
-              <p className="text-[10px] text-muted-foreground">Le chemin réseau équivalent pour accéder à ce dossier.</p>
-            </div>
-          </div>
-        </div>
-
-        {message && (
-          <div className={`flex items-center gap-2 rounded-md p-3 text-sm ${
-            status === 'success' ? 'bg-green-500/10 text-green-500' : 'bg-destructive/10 text-destructive'
-          }`}>
-            {status === 'success' ? <Check className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-            {message}
-          </div>
-        )}
-
-        <div className="flex justify-end pt-2">
-          <button
-            onClick={handleTestAndSave}
-            disabled={status === 'loading'}
-            className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {status === 'loading' ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            Tester & Sauvegarder
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ProwlarrSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
-  const [url, setUrl] = useState('http://localhost:9696');
-  const [apiKey, setApiKey] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [message, setMessage] = useState('');
-  const [isConnected, setIsConnected] = useState(false);
-
-  useEffect(() => {
-    const load = async () => {
-      const savedUrl = await window.electronAPI.getCredentials('prowlarr_url');
-      const savedKey = await window.electronAPI.getCredentials('prowlarr_apikey');
-      const configured = await window.electronAPI.getCredentials('prowlarr_configured');
-
-      if (savedUrl) setUrl(savedUrl);
-      if (savedKey) setApiKey(savedKey);
-      if (configured === 'true') setIsConnected(true);
-    };
-    load();
-  }, []);
-
-  const handleTestAndSave = async () => {
-    setStatus('loading');
-    setMessage('');
-    try {
-        let targetUrl = url.trim();
-        if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
-            targetUrl = `http://${targetUrl}`;
-        }
-
-        const success = await ProwlarrService.testConnection(targetUrl, apiKey);
-        
-        if (success) {
-            setUrl(targetUrl);
-            await window.electronAPI.saveCredentials('prowlarr_url', targetUrl);
-            await window.electronAPI.saveCredentials('prowlarr_apikey', apiKey);
-            await window.electronAPI.saveCredentials('prowlarr_configured', 'true');
-            setStatus('success');
-            setMessage('Connexion réussie et configuration sauvegardée');
-            setIsConnected(true);
-        } else {
-            setStatus('error');
-            setMessage('Échec de la connexion à Prowlarr');
-            setIsConnected(false);
-        }
-    } catch (err) {
-      setStatus('error');
-      setMessage('Erreur lors du test de connexion');
-      setIsConnected(false);
-    }
-  };
-
-  if (!isOpen) {
-    return (
-      <div 
-        onClick={onToggle}
-        className="flex items-center justify-between rounded-lg border bg-card p-4 shadow-sm hover:bg-accent/50 cursor-pointer transition-colors"
-      >
-        <div className="flex items-center gap-4">
-          <div className="p-2 bg-primary/10 rounded-full">
-            <Database className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold">Prowlarr</h2>
-            <p className="text-sm text-muted-foreground">Configuration de l'indexeur Prowlarr</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-4">
-            {isConnected ? (
-                <div className="flex items-center gap-2 text-green-500 text-sm font-medium">
-                    <Check className="h-4 w-4" /> Connecté
-                </div>
-            ) : (
-                <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                    Non connecté
-                </div>
-            )}
-            <ChevronRight className="h-5 w-5 text-muted-foreground" />
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-lg border bg-card shadow-sm overflow-hidden transition-all">
-      <div 
-        onClick={onToggle}
-        className="flex items-center justify-between p-4 border-b bg-muted/30 cursor-pointer hover:bg-muted/50"
-      >
-        <div className="flex items-center gap-4">
-          <div className="p-2 bg-primary/10 rounded-full">
-            <Database className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold">Prowlarr</h2>
-            <p className="text-sm text-muted-foreground">Indexeur de torrents</p>
-          </div>
-        </div>
-        <ChevronDown className="h-5 w-5 text-muted-foreground" />
-      </div>
-
-      <div className="p-6 space-y-4">
-        <div className="grid gap-2">
-          <label className="text-sm font-medium">URL de Prowlarr</label>
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="http://localhost:9696"
-          />
-        </div>
-        
-        <div className="grid gap-2">
-          <label className="text-sm font-medium">Clé API</label>
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="Votre clé API Prowlarr"
-          />
-        </div>
-
-        {message && (
-          <div className={`flex items-center gap-2 rounded-md p-3 text-sm ${
-            status === 'success' ? 'bg-green-500/10 text-green-500' : 'bg-destructive/10 text-destructive'
-          }`}>
-            {status === 'success' ? <Check className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-            {message}
-          </div>
-        )}
-
-        <div className="flex justify-end pt-2">
-          <button
-            onClick={handleTestAndSave}
-            disabled={status === 'loading'}
-            className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {status === 'loading' ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            Tester & Sauvegarder
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SynologySettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
-    const [url, setUrl] = useState('');
-    const [user, setUser] = useState('');
-    const [password, setPassword] = useState('');
-    const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-    const [message, setMessage] = useState('');
-    const [isConnected, setIsConnected] = useState(false);
-  
-    useEffect(() => {
-      const load = async () => {
-        const savedUrl = await window.electronAPI.getCredentials('synology_url');
-        const savedUser = await window.electronAPI.getCredentials('synology_user');
-        const savedPass = await window.electronAPI.getCredentials('synology_password');
-        
-        if (savedUrl) setUrl(savedUrl);
-        if (savedUser) setUser(savedUser);
-        if (savedPass) setPassword(savedPass);
-        
-        if (savedUrl && savedUser && savedPass) setIsConnected(true);
-      };
-      load();
-    }, []);
-  
-    const handleTestAndSave = async () => {
-      setStatus('loading');
-      setMessage('');
-      try {
-          let targetUrl = url.trim();
-          if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
-              targetUrl = `http://${targetUrl}`;
-          }
-  
-          const success = await SynologyService.login(targetUrl, user, password);
-          
-          if (success) {
-              setUrl(targetUrl);
-              await window.electronAPI.saveCredentials('synology_url', targetUrl);
-              await window.electronAPI.saveCredentials('synology_user', user);
-              await window.electronAPI.saveCredentials('synology_password', password);
-              setStatus('success');
-              setMessage('Connexion réussie et configuration sauvegardée');
-              setIsConnected(true);
-          } else {
-              setStatus('error');
-              setMessage('Échec de la connexion au NAS');
-              setIsConnected(false);
-          }
-      } catch (err) {
-        setStatus('error');
-        setMessage('Erreur lors du test de connexion');
-        setIsConnected(false);
-      }
-    };
-  
-    if (!isOpen) {
-      return (
-        <div 
-          onClick={onToggle}
-          className="flex items-center justify-between rounded-lg border bg-card p-4 shadow-sm hover:bg-accent/50 cursor-pointer transition-colors"
-        >
-          <div className="flex items-center gap-4">
-            <div className="p-2 bg-primary/10 rounded-full">
-              <Server className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold">Synology NAS</h2>
-              <p className="text-sm text-muted-foreground">Monitoring et contrôle du NAS</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-              {isConnected ? (
-                  <div className="flex items-center gap-2 text-green-500 text-sm font-medium">
-                      <Check className="h-4 w-4" /> Configuré
-                  </div>
-              ) : (
-                  <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                      Non configuré
-                  </div>
-              )}
-              <ChevronRight className="h-5 w-5 text-muted-foreground" />
-          </div>
-        </div>
-      );
-    }
-  
-    return (
-      <div className="rounded-lg border bg-card shadow-sm overflow-hidden transition-all">
-        <div 
-          onClick={onToggle}
-          className="flex items-center justify-between p-4 border-b bg-muted/30 cursor-pointer hover:bg-muted/50"
-        >
-          <div className="flex items-center gap-4">
-            <div className="p-2 bg-primary/10 rounded-full">
-              <Server className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold">Synology NAS</h2>
-              <p className="text-sm text-muted-foreground">Configuration de l'accès API (DSM 6/7)</p>
-            </div>
-          </div>
-          <ChevronDown className="h-5 w-5 text-muted-foreground" />
-        </div>
-  
-        <div className="p-6 space-y-4">
-          <div className="grid gap-2">
-            <label className="text-sm font-medium">URL du NAS</label>
-            <input
-              type="text"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="http://192.168.1.100:5000"
-            />
-          </div>
-          
-          <div className="grid gap-2">
-            <label className="text-sm font-medium">Nom d'utilisateur</label>
-            <input
-              type="text"
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="admin"
-            />
-          </div>
-  
-          <div className="grid gap-2">
-            <label className="text-sm font-medium">Mot de passe</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="Votre mot de passe"
-            />
-          </div>
-  
-          {message && (
-            <div className={`flex items-center gap-2 rounded-md p-3 text-sm ${
-              status === 'success' ? 'bg-green-500/10 text-green-500' : 'bg-destructive/10 text-destructive'
-            }`}>
-              {status === 'success' ? <Check className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-              {message}
-            </div>
-          )}
-  
-          <div className="flex justify-end pt-2">
-            <button
-              onClick={handleTestAndSave}
-              disabled={status === 'loading'}
-              className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {status === 'loading' ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4" />
-              )}
-              Tester & Sauvegarder
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-}
-
-function TmdbSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
-    const [apiKey, setApiKey] = useState('');
-    const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-    const [message, setMessage] = useState('');
-    const [isConnected, setIsConnected] = useState(false);
-  
-    useEffect(() => {
-      const load = async () => {
-        const savedKey = await window.electronAPI.getCredentials('tmdb_apikey');
-        if (savedKey) {
-            setApiKey(savedKey);
-            setIsConnected(true);
-        }
-      };
-      load();
-    }, []);
-  
-    const handleTestAndSave = async () => {
-      setStatus('loading');
-      setMessage('');
-      try {
-          const success = await TmdbService.testConnection(apiKey);
-          
-          if (success) {
-              await window.electronAPI.saveCredentials('tmdb_apikey', apiKey);
-              setStatus('success');
-              setMessage('Clé API valide et sauvegardée');
-              setIsConnected(true);
-          } else {
-              setStatus('error');
-              setMessage('Clé API invalide');
-              setIsConnected(false);
-          }
-      } catch (err) {
-        setStatus('error');
-        setMessage('Erreur lors du test de connexion');
-        setIsConnected(false);
-      }
-    };
-  
-    if (!isOpen) {
-      return (
-        <div 
-          onClick={onToggle}
-          className="flex items-center justify-between rounded-lg border bg-card p-4 shadow-sm hover:bg-accent/50 cursor-pointer transition-colors"
-        >
-          <div className="flex items-center gap-4">
-            <div className="p-2 bg-primary/10 rounded-full">
-              <Clapperboard className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold">TMDB</h2>
-              <p className="text-sm text-muted-foreground">Source d'informations pour les séries</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-              {isConnected ? (
-                  <div className="flex items-center gap-2 text-green-500 text-sm font-medium">
-                      <Check className="h-4 w-4" /> Configuré
-                  </div>
-              ) : (
-                  <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                      Non configuré
-                  </div>
-              )}
-              <ChevronRight className="h-5 w-5 text-muted-foreground" />
-          </div>
-        </div>
-      );
-    }
-  
-    return (
-      <div className="rounded-lg border bg-card shadow-sm overflow-hidden transition-all">
-        <div 
-          onClick={onToggle}
-          className="flex items-center justify-between p-4 border-b bg-muted/30 cursor-pointer hover:bg-muted/50"
-        >
-          <div className="flex items-center gap-4">
-            <div className="p-2 bg-primary/10 rounded-full">
-              <Clapperboard className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold">TMDB</h2>
-              <p className="text-sm text-muted-foreground">The Movie Database API</p>
-            </div>
-          </div>
-          <ChevronDown className="h-5 w-5 text-muted-foreground" />
-        </div>
-  
-        <div className="p-6 space-y-4">
-          <div className="grid gap-2">
-            <label className="text-sm font-medium">Clé API (v3)</label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="Votre clé API TMDB"
-            />
-            <p className="text-xs text-muted-foreground">
-                Nécessaire pour récupérer les images et infos des séries.
-                <a 
-                    href="https://www.themoviedb.org/settings/api" 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1 text-primary hover:underline mt-1 w-fit"
-                >
-                    Obtenir ma clé API <ExternalLink className="h-3 w-3" />
-                </a>
-            </p>
-          </div>
-  
-          {message && (
-            <div className={`flex items-center gap-2 rounded-md p-3 text-sm ${
-              status === 'success' ? 'bg-green-500/10 text-green-500' : 'bg-destructive/10 text-destructive'
-            }`}>
-              {status === 'success' ? <Check className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-              {message}
-            </div>
-          )}
-  
-          <div className="flex justify-end pt-2">
-            <button
-              onClick={handleTestAndSave}
-              disabled={status === 'loading'}
-              className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {status === 'loading' ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4" />
-              )}
-              Sauvegarder
-            </button>
-          </div>
-        </div>
-      </div>
-    );
 }
 
 function NotificationSettings({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {

@@ -58,12 +58,23 @@ Gérez vos serveurs et NAS sans quitter l'application.
   - **Profils Sécurisés** : Stockage chiffré des identifiants et clés privées.
   - **Terminal Performant** : Basé sur xterm.js avec support copier/coller et redimensionnement.
   - **Multi-sessions** : Gérez plusieurs connexions en onglets.
+- **IPTV Checker (Xtream)** :
+  - **Testeur Universel** : Supporte les liens complets et la connexion manuelle (Host/User/Pass).
+  - **Diagnostic Complet** : État de l'abonnement, expiration, connexions actives et infos serveur.
+  - **Interface Intuitive** : Résultats clairs et lisibles.
 
 ### 📺 Suivi de Séries (TMDB)
 Ne ratez plus jamais un épisode.
 - **Suivi Automatique** : Statuts "En cours", "Terminée", "Annulée" mis à jour en temps réel.
 - **Infos Détaillées** : Casting, synopsis, dates de diffusion et notes.
 - **Alertes** : Notifications natives pour les nouveaux épisodes ou changements de statut.
+
+### 🧩 Modules externes & Marketplace
+Étendez MG Tools avec des fonctionnalités additionnelles sans toucher au binaire principal.
+- **Registre de modules distants** : Catalogue centralisé de modules MG Tools hébergés sur un site compagnon.
+- **Installation simplifiée** : Ajoutez ou mettez à jour des modules directement depuis le registre.
+- **Zone admin protégée** : Activez ou bloquez certains modules via une clé d’administration.
+- **Contrôle fin des téléchargements** : Modules bloqués marqués comme "Indisponible" et impossibles à installer depuis l’application.
 
 ### �️ Sécurité & Architecture
 - **Stockage Local** : Toutes vos configurations (clés API, préférences) sont stockées en local.
@@ -93,8 +104,8 @@ La méthode recommandée est d'utiliser l'installeur Web qui télécharge automa
 - [x] **Support macOS** : Build universel et corrections d'interface (Tray).
 - [x] **Administration** : Modules Synology et SSH.
 - [x] **Sécurité** : Chiffrement des données sensibles et export sécurisé.
-- [ ] **STRM Maker** : Création facilitée de fichiers .strm.
-- [ ] **Modules externes** : Système de plugins.
+- [x] **STRM Maker** : Création facilitée de fichiers .strm.
+- [x] **Modules externes** : Système de plugins et registre de modules.
 - [ ] **Dashboard Personnalisable** : Widgets et raccourcis sur l'accueil.
 - [ ] **Backup Cloud (Optionnel)** : Sauvegarde chiffrée de la configuration.
 

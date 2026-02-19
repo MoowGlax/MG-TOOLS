@@ -92,7 +92,8 @@ export class YoutubeService {
             '--ffmpeg-location', paths.ffmpeg,
             '-o', outputTemplate,
             '--newline',
-            '--no-mtime' // Don't preserve mtime
+            '--no-mtime',
+            '--extractor-args', 'youtube:player_client=android'
         ];
 
         // Format selection
@@ -112,11 +113,11 @@ export class YoutubeService {
             args.push('--format', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best');
         }
 
-        // Add URL at the end
         args.push(url);
 
         return new Promise<void>((resolve, reject) => {
             const subprocess = spawn(paths.ytdlp, args);
+            let stderrBuffer = '';
             
             // Store process if ID is provided
             if (id) {
@@ -143,13 +144,22 @@ export class YoutubeService {
                     const match = text.match(/\[download\]\s+(\d+\.?\d*)%/);
                     const etaMatch = text.match(/ETA\s+(\d{2}:\d{2}(?::\d{2})?)/);
 
-                    if (match && match[1]) {
-                        onProgress({
-                            percent: parseFloat(match[1]),
-                            current: currentItem,
-                            total: totalItems,
-                            eta: etaMatch ? etaMatch[1] : undefined
-                        });
+                        if (match && match[1]) {
+                            onProgress({
+                                percent: parseFloat(match[1]),
+                                current: currentItem,
+                                total: totalItems,
+                                eta: etaMatch ? etaMatch[1] : undefined
+                            });
+                        }
+                });
+            }
+
+            if (subprocess.stderr) {
+                subprocess.stderr.on('data', (data: any) => {
+                    stderrBuffer += data.toString();
+                    if (stderrBuffer.length > 4000) {
+                        stderrBuffer = stderrBuffer.slice(-4000);
                     }
                 });
             }
@@ -160,9 +170,12 @@ export class YoutubeService {
                 if (code === 0) {
                     resolve();
                 } else {
-                    // Check if it was manually cancelled (we reject in cancelDownload)
-                    // If we are here, it might be a crash or error
-                    reject(new Error(`Process exited with code ${code}`));
+                    const trimmed = stderrBuffer.trim();
+                    const details = trimmed ? trimmed.split('\n').slice(-3).join(' | ') : '';
+                    const message = details 
+                        ? `yt-dlp error (code ${code}): ${details}` 
+                        : `yt-dlp exited with code ${code}`;
+                    reject(new Error(message));
                 }
             });
 

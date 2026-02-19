@@ -281,16 +281,29 @@ export const DelugeService = {
                     const sep = isWindows ? '\\' : '/';
                     const finalLocalPath = `${normalizedLocalRoot}${relativePath}`.replace(/\//g, sep).replace(/\\/g, sep);
                     
-                    console.log(`Copying from mapped path: ${finalLocalPath}`);
-                    const result = await window.electronAPI.copyLocalFile(finalLocalPath, fileName, downloadId);
+                    // Normalize duplicated separators while preserving UNC prefix on Windows
+                    let fixedPath = finalLocalPath;
+                    if (isWindows) {
+                        const hasUNC = fixedPath.startsWith('\\\\');
+                        // Collapse multiple backslashes everywhere
+                        fixedPath = fixedPath.replace(/\\{2,}/g, '\\');
+                        // Restore UNC double-backslash prefix if present
+                        if (hasUNC) {
+                            fixedPath = '\\\\' + fixedPath.replace(/^\\+/, '');
+                        }
+                    }
+                    
+                    console.log(`Copying from mapped path: ${fixedPath}`);
+                    const result = await window.electronAPI.copyLocalFile(fixedPath, fileName, downloadId);
                     
                     if (result.success) {
                         DownloadManagerService.update(downloadId, { status: 'completed', progress: 100 });
                         setTimeout(() => DownloadManagerService.remove(downloadId), 5000); // Remove after 5s
                     } else {
-                        DownloadManagerService.update(downloadId, { status: 'error', error: result.error });
+                        console.warn('Local copy failed, falling back to Deluge Web download:', result.error);
+                        // Fall through to Web UI download (no return)
                     }
-                    return;
+                    if (result.success) return;
                 } else {
                     DownloadManagerService.update(downloadId, { 
                         status: 'error', 
@@ -317,10 +330,9 @@ export const DelugeService = {
     const downloadUrl = `${baseUrl}/data/${torrentId}/${encodedPath}`;
     
     try {
+        const headers: HeadersInit | undefined = sessionCookie ? { Cookie: sessionCookie } : undefined;
         const result = await window.electronAPI.downloadFile(downloadUrl, fileName, downloadId, {
-            headers: {
-                'Cookie': sessionCookie
-            }
+            headers
         });
         
         if (result.success) {
@@ -365,3 +377,11 @@ export const DelugeService = {
     } catch { return false; }
   }
 };
+
+declare global {
+  interface Window {
+    DelugeService?: typeof DelugeService;
+  }
+}
+
+window.DelugeService = DelugeService;

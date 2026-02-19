@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Home, Settings, Download, Search, Tv, PanelLeftClose, PanelLeftOpen, Youtube, Server, TerminalSquare } from 'lucide-react';
+import { Home, Settings, PanelLeftClose, PanelLeftOpen, Package } from 'lucide-react';
 
 const DiscordIcon = ({ className }: { className?: string }) => (
   <svg 
@@ -18,21 +18,18 @@ import { cn } from '../../lib/utils';
 import { ThemeToggle } from '../ThemeToggle';
 import { useDownload } from '../../contexts/DownloadContext';
 import { useServiceStatus } from '../../contexts/ServiceStatusContext';
+import { useModules } from '../../contexts/ModuleContext';
+import type { ModuleContextValue } from '../../contexts/ModuleContext';
 
 const ALL_ITEMS = [
   { id: 'home', to: '/', icon: Home, label: 'Accueil' },
-  { id: 'deluge', to: '/deluge', icon: Download, label: 'Deluge' },
-  { id: 'prowlarr', to: '/prowlarr', icon: Search, label: 'Prowlarr' },
-  { id: 'series', to: '/series', icon: Tv, label: 'Séries' },
-  { id: 'synology', to: '/synology', icon: Server, label: 'Synology' },
-  { id: 'ssh', to: '/ssh', icon: TerminalSquare, label: 'Terminal SSH' },
-  { id: 'youtube', to: '/youtube', icon: Youtube, label: 'YouTube MP3' },
   { id: 'settings', to: '/settings', icon: Settings, label: 'Paramètres' },
 ];
 
 export function Sidebar() {
   const { isDownloading } = useDownload();
   const { health, hasSeriesUpdates } = useServiceStatus();
+  const { modules, hasModuleUpdates } = useModules() as ModuleContextValue;
   const [isCollapsed, setIsCollapsed] = useState(() => {
       return localStorage.getItem('sidebar_collapsed') === 'true';
   });
@@ -87,24 +84,35 @@ export function Sidebar() {
   };
 
   const getDisplayItems = () => {
-      // Start with Home (always first as per request)
-      const items = [ALL_ITEMS.find(i => i.id === 'home')!];
-      
-      // Filter others based on order
-      const otherIds = config.order.filter(id => id !== 'home' && id !== 'settings');
-      
-      otherIds.forEach(id => {
-          // Skip if hidden
-          if (config.hidden.includes(id)) return;
-          
-          const item = ALL_ITEMS.find(i => i.id === id);
-          if (item) items.push(item);
-      });
-
-      return items;
+      const homeItem = ALL_ITEMS.find(i => i.id === 'home')!;
+      return [homeItem];
   };
 
   const displayItems = getDisplayItems();
+
+  const orderedModuleIds = (() => {
+    const inConfig = config.order.filter(id => id !== 'home' && id !== 'settings');
+    if (inConfig.length === 0) {
+      return modules.map((m) => m.config.id);
+    }
+    const existing = inConfig.filter(id => modules.some(m => m.config.id === id));
+    const missing = modules.map(m => m.config.id).filter(id => !existing.includes(id));
+    return [...existing, ...missing];
+  })();
+
+  const dynamicItems = orderedModuleIds
+    .filter(id => !config.hidden.includes(id))
+    .map(id => {
+      const mod = modules.find(m => m.config.id === id);
+      if (!mod) return null;
+      return {
+        id: mod.config.id,
+        to: mod.config.path,
+        icon: mod.config.icon,
+        label: mod.config.name,
+      };
+    })
+    .filter(Boolean) as { id: string; to: string; icon: typeof Home; label: string }[];
   const settingsItem = ALL_ITEMS.find(i => i.id === 'settings')!;
 
   return (
@@ -133,7 +141,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-1 p-2 overflow-y-auto overflow-x-hidden">
-        {displayItems.map((item) => (
+        {[...displayItems, ...dynamicItems].map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -165,6 +173,7 @@ export function Sidebar() {
                     {item.to === '/youtube' && isDownloading && (
                          <div className="h-2 w-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)]" title="Téléchargement en cours" />
                     )}
+                    
                 </>
             )}
             {isCollapsed && (
@@ -180,6 +189,7 @@ export function Sidebar() {
                     {item.to === '/youtube' && isDownloading && (
                         <div className="absolute top-1 right-1 h-2 w-2 rounded-full bg-red-500 animate-pulse border border-card" />
                     )}
+                    
                 </>
             )}
           </NavLink>
@@ -187,6 +197,24 @@ export function Sidebar() {
       </nav>
 
       <div className="p-2 border-t border-border/50 space-y-1">
+        {/* Modules Link */}
+        <NavLink
+            to="/modules"
+            className={({ isActive }) =>
+              cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground relative group no-drag",
+                isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground",
+                isCollapsed && "justify-center px-2"
+              )
+            }
+            title={isCollapsed ? "Modules" : undefined}
+        >
+            <Package className="h-4 w-4 shrink-0" />
+            {!isCollapsed && <span className="flex-1 overflow-hidden whitespace-nowrap">Modules</span>}
+            {hasModuleUpdates && (
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 rounded-full bg-red-500 animate-pulse border border-card" title="Mises à jour disponibles" />
+            )}
+        </NavLink>
         {/* Settings Link */}
         <NavLink
             to={settingsItem.to}
